@@ -21,7 +21,7 @@ on:
         required: false
         type: string
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
 
 permissions:
   contents: write
@@ -44,7 +44,8 @@ jobs:
         run: |
           node --check developer-ai/runner.mjs
           node --check developer-ai/core/retry-policy.mjs
-          node --test developer-ai/core/retry-policy.test.mjs
+          node --check developer-ai/core/provider.mjs
+          node --test developer-ai/core/retry-policy.test.mjs developer-ai/core/provider.test.mjs
       - name: Validate blank software starter
         run: |
           test -s software/index.html
@@ -68,6 +69,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4.1-mini' }}
+          AI_PRIMARY_PROVIDER: ${{ vars.AI_PRIMARY_PROVIDER || 'gemini' }}
+          AI_PROVIDER_FALLBACK: ${{ vars.AI_PROVIDER_FALLBACK || 'false' }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
