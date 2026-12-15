@@ -1,6 +1,12 @@
 name: AI Development Team
 
 on:
+  pull_request:
+    paths:
+      - "developer-ai/**"
+      - "software/**"
+      - "project/**"
+      - ".github/workflows/ai-developer.yml"
   workflow_dispatch:
     inputs:
       task_description:
