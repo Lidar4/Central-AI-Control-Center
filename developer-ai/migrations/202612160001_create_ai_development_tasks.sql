@@ -9,6 +9,7 @@ create table if not exists public.ai_development_tasks (
   step integer not null default 0 check (step >= 0),
   completed_steps jsonb not null default '[]'::jsonb,
   checkpoint text,
+  plan jsonb,
   error_history jsonb not null default '{}'::jsonb,
   last_error text,
   last_error_fingerprint text,
