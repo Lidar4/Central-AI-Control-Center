@@ -3,13 +3,14 @@ import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { nextErrorAttempt, isQuotaOrRateLimitError, retryDelayMs } from "./core/retry-policy.mjs";
+import { callModel } from "./core/provider.mjs";
 
-const repo=process.env.GITHUB_REPOSITORY, token=process.env.GITHUB_TOKEN, geminiKey=process.env.GEMINI_API_KEY;
+const repo=process.env.GITHUB_REPOSITORY, token=process.env.GITHUB_TOKEN;
 const supabaseUrl=(process.env.SUPABASE_URL||"").replace(/\/$/,""), supabaseKey=process.env.SUPABASE_SECRET_KEY||"";
 const taskInput=(process.env.INPUT_TASK_DESCRIPTION||"").trim(), baseBranch=process.env.BASE_BRANCH||"main";
 const api="https://api.github.com", table="ai_development_tasks";
 if(!repo||!token)throw new Error("Missing GitHub Actions repository context/token.");
-if(!geminiKey)throw new Error("GEMINI_API_KEY is not configured.");
+if(!process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY)throw new Error("Configure at least one AI provider API key.");
 if(taskInput.length>20000)throw new Error("Task description exceeds 20,000 characters.");
 if(!supabaseUrl||!supabaseKey)throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY are required for private durable task storage.");
 const [owner,name]=repo.split("/");
@@ -60,12 +61,6 @@ async function readContext(){
 }
 function run(command,args){return execFileSync(command,args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],env:{PATH:process.env.PATH,HOME:process.env.HOME,LANG:"C.UTF-8"}});}
 async function prepareBranch(branch){try{run("git",["fetch","origin",branch]);run("git",["checkout","-B",branch,"FETCH_HEAD"]);}catch{run("git",["fetch","origin",baseBranch]);run("git",["checkout","-B",branch,"origin/"+baseBranch]);}}
-async function askGemini(prompt){
- const model=process.env.GEMINI_MODEL||"gemini-2.5-flash";
- const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(geminiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.2,maxOutputTokens:12000}})});
- const raw=await response.text();if(!response.ok){const e=new Error("Gemini HTTP "+response.status+": "+raw.slice(0,1200));e.status=response.status;e.retryAfter=response.headers.get("retry-after")||undefined;throw e;}
- const data=JSON.parse(raw),text=data.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("");if(!text)throw new Error("Gemini returned no usable response.");return text;
-}
 function parseProposal(raw){
  const clean=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""),v=JSON.parse(clean);
  if(!v||typeof v!=="object"||!Array.isArray(v.changes))throw new Error("AI response must contain a changes array.");
@@ -95,7 +90,7 @@ async function processTask(task){
    "Owner task: "+task.prompt,
    ...context
   ].join("\n\n");
-  const plan=parsePlan(await askGemini(planningPrompt));
+  const plan=parsePlan(await callModel(planningPrompt));
   if(plan.needsOwnerInput||!plan.steps.length){
    const blocked=await updateTask(task,{status:"blocked",last_error:"Planner needs owner input: "+(plan.question||"The task has no actionable steps."),last_error_fingerprint:null,checkpoint:"Planning stopped before any product files were changed."});
    await notifyBlocked(blocked);console.log("Planner paused task for missing owner requirements.");return;
@@ -113,7 +108,7 @@ async function processTask(task){
  ].join("\n\n");
  let proposal,lastError;
  for(let attempt=1;attempt<=3;attempt++){
-  try{proposal=parseProposal(await askGemini(basePrompt+(lastError?"\n\nPrevious attempt failed. Diagnose it and choose a materially different fix. Exact error: "+lastError:"")));if(!proposal.changes.length&&!proposal.done)throw new Error("AI returned no changes and did not finish: "+proposal.summary);break;}
+  try{proposal=parseProposal(await callModel(basePrompt+(lastError?"\n\nPrevious attempt failed. Diagnose it and choose a materially different fix. Exact error: "+lastError:"")));if(!proposal.changes.length&&!proposal.done)throw new Error("AI returned no changes and did not finish: "+proposal.summary);break;}
   catch(error){
    if(isQuotaOrRateLimitError(error)){
     const delay=retryDelayMs(error,task.quota_waits||0,error.retryAfter),retryAt=new Date(Date.now()+delay).toISOString();
@@ -149,7 +144,7 @@ async function processTask(task){
   const paths=changed.split("\n").filter(Boolean);
   if(paths.some(p=>!p.startsWith("software/")))throw new Error("Final review blocked: task branch contains a path outside software/.");
   const diff=run("git",["diff","--no-ext-diff","origin/"+baseBranch+"...HEAD"]).slice(0,30000);
-  const reviewRaw=await askGemini([
+  const reviewRaw=await callModel([
    "Act as the final skeptical Reviewer Agent. Review the actual proposed diff against the owner's task.",
    "Return JSON only: {approved:boolean,findings:string[]}. Reject secret exposure, unsafe behavior, broken paths, unrelated changes, fake integrations, missing requirements, or unsupported claims.",
    "Approve only if the change is safe, coherent and matches the task. Do not approve just because another AI wrote it.",
