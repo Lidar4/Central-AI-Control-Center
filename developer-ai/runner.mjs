@@ -72,12 +72,35 @@ function parseProposal(raw){
  const changes=v.changes.map(x=>{if(!x||typeof x.path!=="string"||typeof x.content!=="string")throw new Error("Malformed file change.");const p=x.path;if(!p.startsWith("software/")||p.includes("..")||p.startsWith("/")||p.includes("\\"))throw new Error("Blocked write outside software/: "+p);if(Buffer.byteLength(x.content,"utf8")>50000)throw new Error("Proposed file exceeds 50KB: "+p);if(/(sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|sb_secret_[A-Za-z0-9_-]+)/.test(x.content))throw new Error("Potential secret detected in proposed source.");return{path:p,content:x.content};});
  return{summary:String(v.summary||"Incremental software step").slice(0,500),done:v.done===true,nextStep:String(v.nextStep||"Continue from the saved checkpoint.").slice(0,2000),changes};
 }
+function parsePlan(raw){
+ const clean=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""),v=JSON.parse(clean);
+ if(!v||typeof v!=="object"||!Array.isArray(v.steps))throw new Error("Planner response must contain a steps array.");
+ if(v.steps.length>15)throw new Error("Planner proposed more than 15 steps.");
+ const steps=v.steps.map(x=>{if(!x||typeof x.title!=="string"||typeof x.description!=="string"||!Array.isArray(x.validation))throw new Error("Planner returned a malformed step.");return{title:x.title.slice(0,180),description:x.description.slice(0,1500),validation:x.validation.filter(y=>typeof y==="string").slice(0,8).map(y=>y.slice(0,300))};});
+ return{summary:String(v.summary||"Incremental development plan").slice(0,1000),needsOwnerInput:v.needsOwnerInput===true,question:String(v.question||"").slice(0,1000),steps};
+}
 function validate(changes){run("git",["diff","--check"]);for(const f of changes){if(/\.(mjs|cjs|js)$/.test(f.path))run("node",["--check",f.path]);if(f.path.endsWith(".html")){const s=run("node",["-e","const fs=require('fs');process.stdout.write(fs.readFileSync(process.argv[1],'utf8'))",f.path]);if(!/<!doctype html>/i.test(s))throw new Error("HTML file is missing doctype: "+f.path);}}}
 async function processTask(task){
  const branch=task.branch||"ai/task-"+task.id.slice(0,12);
  await prepareBranch(branch);
  await updateTask(task,{status:"running",branch,retry_at:null});
  const context=await readContext();
+ if(!task.plan){
+  const planningPrompt=[
+   "Act as the Planner Agent. Turn the owner's instruction into a clear incremental plan for the separate software product.",
+   "Return JSON only: {summary:string,needsOwnerInput:boolean,question:string,steps:[{title:string,description:string,validation:string[]}]}. Use 1-15 small steps.",
+   "Do not invent a product domain. If the instruction and brief do not specify enough to proceed safely, set needsOwnerInput true and ask one concise question.",
+   "Never propose writes outside software/, secret exposure, destructive actions or public deployment.",
+   "Owner task: "+task.prompt,
+   ...context
+  ].join("\n\n");
+  const plan=parsePlan(await askGemini(planningPrompt));
+  if(plan.needsOwnerInput||!plan.steps.length){
+   const blocked=await updateTask(task,{status:"blocked",last_error:"Planner needs owner input: "+(plan.question||"The task has no actionable steps."),checkpoint:"Planning stopped before any product files were changed."});
+   await notifyBlocked(blocked);console.log("Planner paused task for missing owner requirements.");return;
+  }
+  task=await updateTask(task,{plan,checkpoint:"Plan: "+plan.summary+"\nNext: "+plan.steps[0].title+" — "+plan.steps[0].description,status:"running"});
+ }
  const basePrompt=[
  "You are a cautious AI software development team with Planner, Coder, Debugger, Tester and Reviewer roles.",
  "Implement exactly one small, independently verifiable step from the owner's instruction. Read the product brief and current files.",
@@ -85,7 +108,7 @@ async function processTask(task){
  "Do not invent requirements. If the owner's instruction is too vague, return done:false with no changes and explain what detail is missing.",
  "Never include secrets, credentials, fake integrations or unsupported test claims. Keep dependencies minimal.",
  "Return JSON only: {summary:string,done:boolean,nextStep:string,changes:[{path:string,content:string}]}. Complete file contents, maximum five files.",
- "Owner task: "+task.prompt,"Saved checkpoint: "+JSON.stringify(task.checkpoint||""),"Previous validation/execution error: "+String(task.last_error||"none"),"Completed steps: "+JSON.stringify(task.completed_steps||[]),...context
+ "Owner task: "+task.prompt,"Saved plan: "+JSON.stringify(task.plan||{}),"Current plan step: "+JSON.stringify(task.plan?.steps?.[task.step||0]||{}),"Saved checkpoint: "+JSON.stringify(task.checkpoint||""),"Previous validation/execution error: "+String(task.last_error||"none"),"Completed steps: "+JSON.stringify(task.completed_steps||[]),...context
  ].join("\n\n");
  let proposal,lastError;
  for(let attempt=1;attempt<=3;attempt++){
