@@ -167,17 +167,10 @@ async function processTask(task){
    await updateTask(nextState,{status:"running",error_history:rejected.history,last_error:"Reviewer findings: "+findings.join("; "),last_error_fingerprint:rejected.fingerprint,checkpoint:"Revise the current implementation to address these reviewer findings: "+findings.join("; ")});
    console.log("Reviewer requested a correction; task checkpoint saved.");return;
   }
-  const pr=await gh("/repos/"+owner+"/"+name+"/pulls",{method:"POST",body:JSON.stringify({title:"AI software task: "+proposal.summary.slice(0,180),head:branch,base:baseBranch,body:"Completed owner-requested development task.\n\n"+proposal.summary+"\n\nTask ID: "+task.id+"\n\nThe worker ran its bounded local checks and final AI review before attempting automatic merge. No public deployment is performed."})});
-  try{
-   const merged=await gh("/repos/"+owner+"/"+name+"/pulls/"+pr.number+"/merge",{method:"PUT",body:JSON.stringify({merge_method:"squash"})});
-   if(merged.merged!==true)throw new Error(merged.message||"GitHub did not confirm the merge.");
-   await updateTask(nextState,{status:"completed",pr_url:pr.html_url,last_error:null,last_error_fingerprint:null});
-   console.log("AI task completed and merged: "+pr.html_url);
-  }catch(error){
-   await updateTask(nextState,{status:"awaiting_review",pr_url:pr.html_url,last_error:"Automatic merge was blocked: "+String(error.message).slice(0,500)});
-   await gh("/repos/"+owner+"/"+name+"/issues",{method:"POST",body:JSON.stringify({title:"[AI Team Alert] Manual merge needed",body:"@Lidar4\n\nThe AI team completed task "+task.id+" and passed its local checks/reviewer, but GitHub did not allow automatic merge. Please inspect: "+pr.html_url+"\n\nNo deployment was performed."})});
-   console.log("PR ready; GitHub blocked automatic merge: "+pr.html_url);
-  }
+  const pr=await gh("/repos/"+owner+"/"+name+"/pulls",{method:"POST",body:JSON.stringify({title:"AI software task: "+proposal.summary.slice(0,180),head:branch,base:baseBranch,body:"Completed owner-requested development task.\\n\\n"+proposal.summary+"\\n\\nTask ID: "+task.id+"\\n\\nThe worker ran its bounded local checks and final AI review. Human owner review and merge are required. No public deployment is performed."})});
+  await updateTask(nextState,{status:"awaiting_review",pr_url:pr.html_url,last_error:null,last_error_fingerprint:null});
+  await gh("/repos/"+owner+"/"+name+"/issues",{method:"POST",body:JSON.stringify({title:"[AI Team Alert] Review required for completed task",body:"@Lidar4\\n\\nThe AI team completed task "+task.id+" and passed its local checks and final AI review. Human review is required before merging: "+pr.html_url+"\\n\\nNo automatic merge or public deployment was performed."})});
+  console.log("PR ready for human review: "+pr.html_url);
  }else{console.log("Saved step "+step+"; next checkpoint: "+proposal.nextStep);}
 }
 async function main(){
