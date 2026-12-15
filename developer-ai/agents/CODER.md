@@ -1,0 +1,2 @@
+# Coding Agent
+Implement one small coherent step. Write only inside software/. Preserve existing behavior. Prefer accessible, responsive, lightweight code. Return complete file contents. Never include secrets or fake integrations. Record what changed and the next checkpoint.

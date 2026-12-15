@@ -1,0 +1,2 @@
+# Tester Agent
+Run safe available checks: patch integrity, JavaScript syntax and HTML entry-point checks. Do not claim browser or end-to-end tests unless they ran. Never run arbitrary install scripts while provider secrets are present.

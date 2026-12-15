@@ -1,33 +1,23 @@
 # Central AI Control Center
 
-A GitHub-native AI development workspace. It starts with a deliberately blank web application and a guarded AI coding runner.
+A GitHub-native AI development workspace. The AI development team and the software product are separate systems in one repository.
 
-## First milestone
+## Layout
+- `developer-ai/` — AI team roles, bounded coding worker, retry policy and task-storage migration.
+- `software/` — the product being built (currently a blank white screen).
+- `project/BRIEF.md` — the owner's product instructions.
+- `.github/workflows/ai-developer.yml` — validation, manual task start and scheduled resume.
 
-- `app/index.html`: the blank white-screen software starter.
-- `project/BRIEF.md`: write what the software should become, who it is for, required features, design quality, and priorities.
-- `project/ROADMAP.md`: incremental development checklist.
-- `agent/run.mjs`: asks Gemini (preferred) or OpenAI for one small change, checks the response, and creates a review branch and Pull Request.
-- `.github/workflows/ai-developer.yml`: validates the project and offers a manual AI development run.
+## Intended workflow
+1. Owner gives the team an instruction through GitHub Actions or the product brief.
+2. The worker stores the task and checkpoints privately in Supabase.
+3. Each run performs one small coding step, writes only to `software/`, and saves progress.
+4. The same normalized error is limited to three attempts. Quota/rate-limit errors pause separately.
+5. After the retry limit, the task stops and creates a GitHub notification mentioning the owner.
+6. On completion, the worker opens a Pull Request for the resulting software changes.
 
-## Start
+## One-time setup still required
+Run `developer-ai/migrations/202612160001_create_ai_development_tasks.sql` in the Supabase SQL Editor for the project configured in GitHub Actions secrets. Confirm these repository Actions secrets exist: `GEMINI_API_KEY`, `SUPABASE_URL`, and `SUPABASE_SECRET_KEY`. Their values must never be pasted into chat or committed to source.
 
-1. Review and merge the initial foundation Pull Request.
-2. Edit `project/BRIEF.md` on the default branch with the full software requirements.
-3. In GitHub, open **Actions → AI Development Team → Run workflow**.
-4. Review the generated Pull Request. Test it, then merge only if you approve.
-
-The workflow uses `GEMINI_API_KEY` first; if it is not configured, it uses `OPENAI_API_KEY`. These are read only as GitHub Actions secrets. The runner does not read or print their values.
-
-## Safety
-
-- The AI can propose source changes only under `app/`.
-- It cannot edit its own workflow, agent code, brief, secrets, or repository settings.
-- Every AI change is a Pull Request; automatic merging is disabled.
-- An outstanding AI Pull Request blocks another AI cycle, preventing a pile-up of unreviewed changes.
-- No public deployment is configured.
-- Daily scheduling is not enabled yet because each run may consume paid model API quota. Enable it only after deciding an acceptable usage budget.
-
-## Current limits
-
-This is the fastest first version: one bounded AI coding worker, not yet a full multi-agent team. Planner/reviewer agents, task history and admin dashboard, persistent task storage, isolated test environments, and deployment automation are future milestones. The first AI coding cycle should wait until the owner fills in the product brief.
+## Current limitations
+The worker is single-provider (Gemini), one bounded step per Actions run, and scheduled every 15 minutes on a best-effort basis. It is not a 24/7 process. GitHub Actions may delay scheduled runs. Model calls can consume quota or paid API usage. No public deployment or automatic PR merge is configured.
