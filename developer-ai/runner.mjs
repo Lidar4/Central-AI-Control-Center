@@ -46,9 +46,10 @@ async function findDueTask(){
 }
 async function notifyBlocked(task){
  if(task.notification_issue)return;
- const title="[AI Team Alert] Development task blocked";
- const body="@Lidar4\n\nAn AI development task has stopped after reaching its retry limit.\n\n- Task ID: "+task.id+"\n- Error fingerprint: "+(task.last_error_fingerprint||"not available")+"\n- Attempts for this identical error: 3\n- Last error: "+String(task.last_error||"not available").slice(0,700)+"\n\nThe task checkpoint remains stored privately in Supabase. No automatic retry will occur until the owner resumes or creates a new task.";
- const issue=await gh("/repos/"+owner+"/"+name+"/issues",{method:"POST",body:JSON.stringify({title,body})});
+ const attempts=task.last_error_fingerprint?(task.error_history?.[task.last_error_fingerprint]||0):0;
+ const safeError=String(task.last_error||"Owner input or a safety condition is required.").replace(/(sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|sb_secret_[A-Za-z0-9_-]+)/g,"[REDACTED]");
+ const body="@Lidar4\n\nAn AI development task has stopped and needs owner attention.\n\n- Task ID: "+task.id+"\n- Error fingerprint: "+(task.last_error_fingerprint||"not applicable")+"\n- Attempts for this identical error: "+attempts+"\n- Reason: "+safeError.slice(0,700)+"\n\nThe task checkpoint remains stored privately in Supabase. No automatic retry will occur until the owner reviews the reason.";
+ const issue=await gh("/repos/"+owner+"/"+name+"/issues",{method:"POST",body:JSON.stringify({title:"[AI Team Alert] Development task stopped",body})});
  await updateTask(task,{notification_issue:issue.number});
 }
 async function walk(dir){let out=[],entries=[];try{entries=await readdir(dir,{withFileTypes:true});}catch{return out;}for(const e of entries){const p=join(dir,e.name);if(e.isDirectory())out.push(...await walk(p));else if(e.isFile())out.push(p);}return out;}
