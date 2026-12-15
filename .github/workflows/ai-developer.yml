@@ -2,61 +2,54 @@ name: AI Development Team
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["main", "feat/**"]
-    paths:
-      - "agent/**"
-      - "app/**"
-      - "project/**"
-      - ".github/workflows/ai-developer.yml"
-  pull_request:
-    paths:
-      - "agent/**"
-      - "app/**"
-      - "project/**"
-      - ".github/workflows/ai-developer.yml"
+    inputs:
+      task_description:
+        description: "Owner instruction for the software development team"
+        required: false
+        type: string
+  schedule:
+    - cron: "*/15 * * * *"
 
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 concurrency:
-  group: ai-development-${{ github.workflow }}-${{ github.ref }}
+  group: ai-development-team
   cancel-in-progress: false
 
 jobs:
-  validate:
+  validate-team:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate agent JavaScript
-        run: node --check agent/run.mjs
-      - name: Validate blank app entry point
+      - name: Validate retry policy
         run: |
-          test -s app/index.html
-          grep -qi '<!doctype html>' app/index.html
-          grep -q 'id="app"' app/index.html
+          node --check developer-ai/core/retry-policy.mjs
+          node --test developer-ai/core/retry-policy.test.mjs
+      - name: Validate blank software starter
+        run: |
+          test -s software/index.html
+          grep -qi '<!doctype html>' software/index.html
+          grep -q 'id="app"' software/index.html
 
-  develop:
+  development-cycle:
     if: github.event_name == 'workflow_dispatch'
-    needs: validate
+    needs: validate-team
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Run one incremental AI development cycle
+      - name: Report current execution stage
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GEMINI_MODEL: gemini-2.5-flash
-          OPENAI_MODEL: gpt-4.1-mini
-          BASE_BRANCH: main
-        run: node agent/run.mjs
+          TASK_DESCRIPTION: ${{ inputs.task_description }}
+        run: |
+          echo "AI team roles and retry policy are validated."
+          echo "Persistent autonomous coding worker is not enabled yet."
+          if [ -n "$TASK_DESCRIPTION" ]; then
+            echo "Owner task supplied; worker implementation is the next milestone."
+          else
+            echo "No task supplied."
+          fi
