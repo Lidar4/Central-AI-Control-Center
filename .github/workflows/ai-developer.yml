@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       task_description:
-        description: "Owner instruction for the software development team"
+        description: "Tell the AI team what to build or fix in the software"
         required: false
         type: string
   schedule:
@@ -40,8 +40,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate retry policy
+      - name: Validate worker and retry policy
         run: |
+          node --check developer-ai/runner.mjs
           node --check developer-ai/core/retry-policy.mjs
           node --test developer-ai/core/retry-policy.test.mjs
       - name: Validate blank software starter
@@ -51,18 +52,23 @@ jobs:
           grep -q 'id="app"' software/index.html
 
   development-cycle:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     needs: validate-team
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Report current execution stage
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run one bounded development step or resume a due task
         env:
-          TASK_DESCRIPTION: ${{ inputs.task_description }}
-        run: |
-          echo "AI team roles and retry policy are validated."
-          echo "Persistent autonomous coding worker is not enabled yet."
-          if [ -n "$TASK_DESCRIPTION" ]; then
-            echo "Owner task supplied; worker implementation is the next milestone."
-          else
-            echo "No task supplied."
-          fi
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-2.5-flash
+          BASE_BRANCH: main
+          INPUT_TASK_DESCRIPTION: ${{ inputs.task_description }}
+        run: node developer-ai/runner.mjs
