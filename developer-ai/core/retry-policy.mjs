@@ -1,0 +1,9 @@
+import { createHash } from "node:crypto";
+export const MAX_SAME_ERROR_ATTEMPTS=3;
+export const DEFAULT_QUOTA_RETRY_MS=6*60*60*1000;
+export const MAX_QUOTA_RETRY_MS=24*60*60*1000;
+export function normalizeError(error){const s=error instanceof Error?error.message:String(error);return s.replace(/https?:\/\/\S+/g,"[url]").replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi,"[id]").replace(/\b\d{2,}\b/g,"[n]").replace(/\s+/g," ").trim().toLowerCase().slice(0,1000);}
+export function errorFingerprint(error){return createHash("sha256").update(normalizeError(error)).digest("hex").slice(0,16);}
+export function isQuotaOrRateLimitError(error){return /\b429\b|resource[_ ]exhausted|quota|rate.?limit|too many requests|billing limit/i.test(error instanceof Error?error.message:String(error));}
+export function retryDelayMs(error,attempts=1,retryAfter){if(!isQuotaOrRateLimitError(error))return undefined;if(retryAfter){const n=Number(retryAfter);if(Number.isFinite(n)&&n>0)return Math.min(MAX_QUOTA_RETRY_MS,Math.max(60000,n*1000));const d=Date.parse(retryAfter);if(Number.isFinite(d))return Math.min(MAX_QUOTA_RETRY_MS,Math.max(60000,d-Date.now()));}const s=error instanceof Error?error.message:String(error);const m=s.match(/retry(?:\s+after|\s+in)\s+([0-9]+(?:\.[0-9]+)?)\s*(ms|s|seconds?|m|minutes?|h|hours?)/i);if(m){const u=m[2].toLowerCase(),k=u==="ms"?1:u.startsWith("m")?60000:u.startsWith("h")?3600000:1000;return Math.min(MAX_QUOTA_RETRY_MS,Math.max(60000,Number(m[1])*k));}return Math.min(MAX_QUOTA_RETRY_MS,DEFAULT_QUOTA_RETRY_MS*2**Math.min(Math.max(attempts-1,0),2));}
+export function nextErrorAttempt(history,error){const fingerprint=errorFingerprint(error),count=(history?.[fingerprint]||0)+1;return{fingerprint,count,history:{...(history||{}),[fingerprint]:count},exhausted:count>=MAX_SAME_ERROR_ATTEMPTS};}
