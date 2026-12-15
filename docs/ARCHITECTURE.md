@@ -7,10 +7,10 @@
 - `docs/AI_DEVELOPMENT_GUIDE.md` is the handoff and file-placement map for humans and other AI tools.
 
 ## Execution
-GitHub Actions runs validation on relevant pushes and pull requests. A manual workflow run accepts an owner task; scheduled runs look for due tasks to resume. The worker stores tasks in the private Supabase `ai_development_tasks` table, checks out a dedicated task branch, asks Gemini for a bounded plan/step, and writes only under `software/`. Successful steps are committed to the task branch and checkpoints are persisted in Supabase.
+GitHub Actions runs validation on relevant pushes and pull requests. A manual workflow run accepts an owner task; scheduled runs poll for due tasks every five minutes. The worker stores tasks in the private Supabase `ai_development_tasks` table, checks out a dedicated task branch, calls the configured provider through `developer-ai/core/provider.mjs`, and writes only under `software/`. Successful steps are committed to the task branch and checkpoints are persisted in Supabase.
 
 ## Roles
-Planner, Coder, Debugger, Tester and Reviewer have separate role contracts in `developer-ai/agents/`. In this first implementation they are orchestration responsibilities performed using one Gemini provider, not five independent models.
+Planner, Coder, Debugger, Tester and Reviewer have separate role contracts in `developer-ai/agents/`. They are orchestration responsibilities, not five independent agents. The provider adapter supports Gemini and OpenAI. Gemini is the default primary provider; OpenAI fallback is opt-in through the `AI_PROVIDER_FALLBACK` repository variable and requires `OPENAI_API_KEY`. Fallback is restricted to transient availability, quota/rate-limit and network failures; permanent authentication/configuration errors do not trigger fallback.
 
 ## Retry and stop policy
 - Identical normalized errors are capped at three attempts.
@@ -29,6 +29,6 @@ Task prompts, plans, checkpoints, retry history and task state live in the priva
 - Product writes are limited to `software/`.
 - No secrets in source, logs, task prompts or frontend code.
 - The task table has RLS enabled and no public client policy.
-- GitHub Actions schedules are best-effort, not exact timers or a 24/7 worker.
-- Gemini is the only model provider in this first version.
+- GitHub Actions schedules are best-effort, can be delayed or dropped under load, and are not a persistent 24/7 worker.
+- OpenAI fallback is disabled by default to avoid unexpected usage charges.
 - Validation does not prove all browser/device behavior; human review remains required.

@@ -41,7 +41,7 @@ If these documents conflict with the live source code, inspect the code and repo
 2. Put stable product requirements in `project/BRIEF.md` (or provide a one-time task through the Actions manual run).
 3. Start a task from GitHub Actions → **AI Development Team** → **Run workflow** → enter the task description → run on the intended branch.
 4. The worker stores the task in Supabase, plans one bounded step, writes only under `software/`, validates and saves a checkpoint.
-5. Scheduled Actions runs attempt to resume due tasks. GitHub schedules are best-effort, not exact timers or a 24/7 worker.
+5. Scheduled Actions runs attempt to resume due tasks every five minutes. GitHub schedules are best-effort, can be delayed or dropped under load, and are not a persistent 24/7 worker.
 6. When the AI believes the task is complete, it must open a Pull Request. A human owner reviews and merges it. Do not bypass branch protection or merge unreviewed work.
 
 For other AI tools (Muse AI, Codex, etc.), give them this repository URL and explicitly instruct them to read this guide plus the files listed above before acting. Ask them to make a plan first, preserve the two-system separation, edit only the relevant paths, run checks, and submit a PR. Do not paste secrets into their prompts.
@@ -53,7 +53,7 @@ Required GitHub Actions secrets:
 - `SUPABASE_URL` — URL of the Supabase project that contains `ai_development_tasks`.
 - `SUPABASE_SECRET_KEY` — server-side Supabase secret key. Keep private; never expose it to frontend code, prompts, logs, commits or public issues.
 
-The current first provider is Gemini. The workflow selects its model through `GEMINI_MODEL`. Check the workflow file for the live model value before relying on this document.
+The primary provider is Gemini. The worker now has a provider adapter for Gemini and OpenAI. OpenAI fallback is deliberately OFF by default to prevent unexpected API charges. To enable it, add `OPENAI_API_KEY` as a GitHub Actions secret and set the repository variable `AI_PROVIDER_FALLBACK` to `true`. Optional variables: `AI_PRIMARY_PROVIDER` (`gemini` or `openai`) and `OPENAI_MODEL` (default `gpt-4.1-mini`). The current Gemini model is selected by `GEMINI_MODEL` in the workflow. Fallback is attempted only for temporary availability, quota/rate-limit or network errors; invalid credentials and other permanent 4xx errors do not trigger paid fallback.
 
 The worker uses the Supabase REST API to store prompts, status, plan, checkpoints, retry history and PR metadata. The task table is private; do not add public RLS policies for anonymous access.
 
@@ -65,6 +65,8 @@ The worker uses the Supabase REST API to store prompts, status, plan, checkpoint
 - A task has a 25-step ceiling.
 - No secrets in source, prompts, frontend, logs or issue text.
 - No public deployment is configured by this repository.
+- The worker can use Gemini and an opt-in OpenAI fallback. OpenAI fallback is disabled by default to avoid unexpected costs.
+- Scheduled polling is configured every five minutes, but it is still GitHub Actions rather than a continuously running service.
 - AI validation is not a substitute for human review. A successful workflow does not prove every browser/device behavior.
 
 ## Database changes
@@ -86,7 +88,8 @@ The initial schema is documented in `developer-ai/migrations/202612160001_create
 - A temporary Gemini 503 was observed; bounded pause/backoff handling was added and covered by a regression test.
 - GitHub Actions validation for the AI worker, retry tests and blank software starter passed on the verification branch.
 - The product remains a blank white screen. No product feature has been built yet.
-- The verification changes are in Pull Request #5 and are not part of `main` until the owner merges that PR. Check the PR for its current state before assuming the main branch contains these fixes.
+- The initial Gemini/Supabase verification changes were merged into `main` in PR #5.
+- The optional multi-provider adapter and five-minute resume polling are proposed separately; check the latest PR before assuming they are in `main`.
 
 ## Handoff template for any future AI
 
