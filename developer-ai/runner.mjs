@@ -74,7 +74,7 @@ async function processTask(task){
  "Do not invent requirements. If the owner's instruction is too vague, return done:false with no changes and explain what detail is missing.",
  "Never include secrets, credentials, fake integrations or unsupported test claims. Keep dependencies minimal.",
  "Return JSON only: {summary:string,done:boolean,nextStep:string,changes:[{path:string,content:string}]}. Complete file contents, maximum five files.",
- "Owner task: "+task.prompt,"Saved checkpoint: "+JSON.stringify(task.checkpoint||""),"Completed steps: "+JSON.stringify(task.completed_steps||[]),...context
+ "Owner task: "+task.prompt,"Saved checkpoint: "+JSON.stringify(task.checkpoint||""),"Previous validation/execution error: "+String(task.last_error||"none"),"Completed steps: "+JSON.stringify(task.completed_steps||[]),...context
  ].join("\n\n");
  let proposal,lastError;
  for(let attempt=1;attempt<=3;attempt++){
