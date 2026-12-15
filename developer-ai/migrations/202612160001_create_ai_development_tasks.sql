@@ -9,6 +9,7 @@ create table if not exists public.ai_development_tasks (
   step integer not null default 0 check (step >= 0),
   completed_steps jsonb not null default '[]'::jsonb,
   checkpoint text,
+  plan jsonb,
   error_history jsonb not null default '{}'::jsonb,
   last_error text,
   last_error_fingerprint text,
@@ -18,6 +19,7 @@ create table if not exists public.ai_development_tasks (
   pr_url text,
   notification_issue integer
 );
+alter table public.ai_development_tasks add column if not exists plan jsonb;
 create index if not exists ai_development_tasks_due_idx
   on public.ai_development_tasks(status, retry_at, updated_at);
 alter table public.ai_development_tasks enable row level security;
