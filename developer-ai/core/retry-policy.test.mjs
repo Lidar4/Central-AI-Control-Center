@@ -4,3 +4,4 @@ test("same error stops after three attempts",()=>{let h={};for(let i=1;i<=3;i++)
 test("quota errors pause separately and honor provider retry hints",()=>{assert.equal(isQuotaOrRateLimitError(new Error("429 RESOURCE_EXHAUSTED")),true);assert.equal(retryDelayMs(new Error("429 retry in 2 minutes")),120000);});
 test("unknown quota reset uses a bounded poll backoff",()=>{assert.equal(retryDelayMs(new Error("429 rate limit"),0),15*60*1000);assert.equal(retryDelayMs(new Error("429 rate limit"),20),6*60*60*1000);});
 test("ordinary errors are not quota retries",()=>{assert.equal(isQuotaOrRateLimitError(new Error("invalid API key")),false);assert.equal(retryDelayMs(new Error("syntax error")),undefined);});
+test("temporary provider 503 outages pause with bounded backoff",()=>{const e=new Error("Gemini HTTP 503: service temporarily unavailable due to high demand");assert.equal(isQuotaOrRateLimitError(e),true);assert.equal(retryDelayMs(e,0),15*60*1000);});
