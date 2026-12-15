@@ -1,23 +1,25 @@
-# Architecture (first milestone)
+# Architecture
 
-## What exists
-- A minimal static web application in app/.
-- An owner-controlled product brief in project/BRIEF.md.
-- A roadmap in project/ROADMAP.md.
-- A manual GitHub Actions workflow.
-- A bounded AI runner that reads the brief and current app files, asks Gemini (preferred) or OpenAI for one incremental change, validates the proposed paths, and opens a Pull Request.
+## Two separate systems
+- `developer-ai/` is the external AI development team.
+- `software/` is the product being built. Agent code and controls are not embedded in the product UI.
 
-## Safety boundaries
-- The AI runner can only propose changes under app/.
-- It cannot change its own workflow, instructions, or runner code.
-- It does not receive Supabase credentials or other provider secrets.
-- It never merges a Pull Request.
-- If an AI development PR is already open, the next run skips to avoid piling up unreviewed changes.
-- The workflow does not deploy a public website.
-- Daily scheduling is disabled until model API usage costs are explicitly accepted.
+## Roles
+Planner, Coder, Debugger, Tester and Reviewer have separate role contracts. One AI provider is used initially; roles are orchestration responsibilities, not five independently running models.
 
-## Current limitations
-- This is one scheduled/manual PR-producing coding worker, not yet a continuously running multi-agent system.
-- A human must review and merge each PR.
-- The first useful product feature depends on the owner writing a concrete product description in project/BRIEF.md.
-- Supabase task persistence, separate planner/reviewer agents, isolated test environments, an admin dashboard, and deployment automation are later milestones, not yet implemented.
+## Retry and stop policy
+- One normalized identical error: maximum three attempts.
+- Each retry must use the prior error and attempted strategy to choose a different correction.
+- Quota/rate-limit responses do not consume the ordinary error budget. Pause and retry after a bounded delay.
+- After three same-error attempts, mark blocked, preserve checkpoint and notify through GitHub. Never loop indefinitely.
+- Unknown quota reset times use bounded backoff; do not claim an exact reset.
+
+## Security
+- Product write boundary: `software/` only.
+- Never send GitHub, Supabase or other secret values to a model.
+- No secrets in source, logs, prompts or task records.
+- No public deployment.
+- Auto-merge is deferred until independent tests and review gates are reliable.
+
+## Execution limitations
+GitHub Actions schedules are best-effort, not exact timers or a 24/7 server. A paused task can resume only when a later runner starts and the provider accepts requests. Continuous execution needs a separately hosted worker and its own cost/uptime controls.
