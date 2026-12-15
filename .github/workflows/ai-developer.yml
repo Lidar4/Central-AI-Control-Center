@@ -1,0 +1,65 @@
+name: AI Development Team
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 08:00 Bangladesh time (UTC+6)
+    - cron: "0 2 * * *"
+  push:
+    branches: ["main", "feat/**"]
+    paths:
+      - "agent/**"
+      - "app/**"
+      - "project/**"
+      - ".github/workflows/ai-developer.yml"
+  pull_request:
+    paths:
+      - "agent/**"
+      - "app/**"
+      - "project/**"
+      - ".github/workflows/ai-developer.yml"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ai-development-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate agent JavaScript
+        run: node --check agent/run.mjs
+      - name: Validate blank app entry point
+        run: |
+          test -s app/index.html
+          grep -qi '<!doctype html>' app/index.html
+          grep -q 'id="app"' app/index.html
+
+  develop:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run one incremental AI development cycle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_MODEL: gemini-2.5-flash
+          OPENAI_MODEL: gpt-4.1-mini
+          BASE_BRANCH: main
+        run: node agent/run.mjs
