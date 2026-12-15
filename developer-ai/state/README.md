@@ -1,0 +1,2 @@
+# Durable task state
+Task state must survive the end of an ephemeral GitHub Actions runner. Do not rely only on process memory or local JSON. Required fields: task ID, owner instruction, status, current step, completed steps, checkpoint, last error, normalized fingerprint, attempt count, retry time, branch, PR URL and timestamps. A Supabase adapter may be added after its migration is applied and verified; its service key must never enter prompts or frontend code.
