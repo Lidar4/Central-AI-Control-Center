@@ -10,6 +10,7 @@ const taskInput=(process.env.INPUT_TASK_DESCRIPTION||"").trim(), baseBranch=proc
 const api="https://api.github.com", table="ai_development_tasks";
 if(!repo||!token)throw new Error("Missing GitHub Actions repository context/token.");
 if(!geminiKey)throw new Error("GEMINI_API_KEY is not configured.");
+if(taskInput.length>20000)throw new Error("Task description exceeds 20,000 characters.");
 if(!supabaseUrl||!supabaseKey)throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY are required for private durable task storage.");
 const [owner,name]=repo.split("/");
 if(!owner||!name)throw new Error("Invalid GITHUB_REPOSITORY.");
@@ -108,6 +109,9 @@ async function processTask(task){
  const nextState=await updateTask(task,{status:proposal.done?"awaiting_review":"running",step,completed_steps:completed,checkpoint:proposal.nextStep,last_error:null,last_error_fingerprint:null});
  if(step>=25&&!proposal.done){const blocked=await updateTask(nextState,{status:"blocked",last_error:"Safety stop: 25 development steps reached.",retry_at:null});await notifyBlocked(blocked);return;}
  if(proposal.done){
+  run("git",["fetch","origin",baseBranch]);
+  const changed=run("git",["diff","--name-only","origin/"+baseBranch+"...HEAD"]).trim();
+  if(!changed){await updateTask(nextState,{status:"completed"});console.log("Task completed without a source diff; no empty PR created.");return;}
   const pr=await gh("/repos/"+owner+"/"+name+"/pulls",{method:"POST",body:JSON.stringify({title:"AI software task: "+proposal.summary.slice(0,180),head:branch,base:baseBranch,body:"Completed one owner-requested development task.\n\n"+proposal.summary+"\n\nTask ID: "+task.id+"\n\nReview the changed files and validation before merging."})});
   await updateTask(nextState,{status:"awaiting_review",pr_url:pr.html_url});
   console.log("Completed task and created PR: "+pr.html_url);
