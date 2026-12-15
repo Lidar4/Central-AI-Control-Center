@@ -31,8 +31,16 @@ async function updateTask(task,patch){
  return rows[0]||{...task,...patch};
 }
 async function findDueTask(){
- const rows=await db(table+"?status=in.(queued,running,paused_quota)&order=updated_at.asc&limit=20");
- return rows.find(t=>!t.retry_at||Date.parse(t.retry_at)<=Date.now());
+ try{
+  const rows=await db(table+"?status=in.(queued,running,paused_quota)&order=updated_at.asc&limit=20");
+  return rows.find(t=>!t.retry_at||Date.parse(t.retry_at)<=Date.now());
+ }catch(error){
+  if(error.status===404&&/ai_development_tasks|schema cache|relation/i.test(error.message)){
+   console.log("Supabase task table is not ready. Apply developer-ai/migrations/202612160001_create_ai_development_tasks.sql; scheduled worker will check again later.");
+   return undefined;
+  }
+  throw error;
+ }
 }
 async function notifyBlocked(task){
  if(task.notification_issue)return;
