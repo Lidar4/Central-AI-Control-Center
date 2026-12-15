@@ -2,9 +2,6 @@ name: AI Development Team
 
 on:
   workflow_dispatch:
-  schedule:
-    # 08:00 Bangladesh time (UTC+6)
-    - cron: "0 2 * * *"
   push:
     branches: ["main", "feat/**"]
     paths:
@@ -45,7 +42,7 @@ jobs:
           grep -q 'id="app"' app/index.html
 
   develop:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
