@@ -120,9 +120,38 @@ async function processTask(task){
   run("git",["fetch","origin",baseBranch]);
   const changed=run("git",["diff","--name-only","origin/"+baseBranch+"...HEAD"]).trim();
   if(!changed){await updateTask(nextState,{status:"completed"});console.log("Task completed without a source diff; no empty PR created.");return;}
-  const pr=await gh("/repos/"+owner+"/"+name+"/pulls",{method:"POST",body:JSON.stringify({title:"AI software task: "+proposal.summary.slice(0,180),head:branch,base:baseBranch,body:"Completed one owner-requested development task.\n\n"+proposal.summary+"\n\nTask ID: "+task.id+"\n\nReview the changed files and validation before merging."})});
-  await updateTask(nextState,{status:"awaiting_review",pr_url:pr.html_url});
-  console.log("Completed task and created PR: "+pr.html_url);
+  const paths=changed.split("\n").filter(Boolean);
+  if(paths.some(p=>!p.startsWith("software/")))throw new Error("Final review blocked: task branch contains a path outside software/.");
+  const diff=run("git",["diff","--no-ext-diff","origin/"+baseBranch+"...HEAD"]).slice(0,30000);
+  const reviewRaw=await askGemini([
+   "Act as the final skeptical Reviewer Agent. Review the actual proposed diff against the owner's task.",
+   "Return JSON only: {approved:boolean,findings:string[]}. Reject secret exposure, unsafe behavior, broken paths, unrelated changes, fake integrations, missing requirements, or unsupported claims.",
+   "Approve only if the change is safe, coherent and matches the task. Do not approve just because another AI wrote it.",
+   "Owner task: "+task.prompt,
+   "Diff:\n"+diff
+  ].join("\n\n"));
+  const review=JSON.parse(reviewRaw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));
+  if(review.approved!==true){
+   const findings=(Array.isArray(review.findings)?review.findings:[]).map(String).slice(0,8);
+   const rejected=nextErrorAttempt(task.error_history,new Error("AI reviewer rejected final diff"));
+   if(rejected.exhausted){
+    const blocked=await updateTask(nextState,{status:"blocked",error_history:rejected.history,last_error:"Reviewer rejected the final diff three times: "+findings.join("; "),last_error_fingerprint:rejected.fingerprint,retry_at:null});
+    await notifyBlocked(blocked);console.log("Task blocked after three reviewer rejections.");return;
+   }
+   await updateTask(nextState,{status:"running",error_history:rejected.history,last_error:"Reviewer findings: "+findings.join("; "),last_error_fingerprint:rejected.fingerprint,checkpoint:"Revise the current implementation to address these reviewer findings: "+findings.join("; ")});
+   console.log("Reviewer requested a correction; task checkpoint saved.");return;
+  }
+  const pr=await gh("/repos/"+owner+"/"+name+"/pulls",{method:"POST",body:JSON.stringify({title:"AI software task: "+proposal.summary.slice(0,180),head:branch,base:baseBranch,body:"Completed owner-requested development task.\n\n"+proposal.summary+"\n\nTask ID: "+task.id+"\n\nThe worker ran its bounded local checks and final AI review before attempting automatic merge. No public deployment is performed."})});
+  try{
+   const merged=await gh("/repos/"+owner+"/"+name+"/pulls/"+pr.number+"/merge",{method:"PUT",body:JSON.stringify({merge_method:"squash"})});
+   if(merged.merged!==true)throw new Error(merged.message||"GitHub did not confirm the merge.");
+   await updateTask(nextState,{status:"completed",pr_url:pr.html_url,last_error:null,last_error_fingerprint:null});
+   console.log("AI task completed and merged: "+pr.html_url);
+  }catch(error){
+   await updateTask(nextState,{status:"awaiting_review",pr_url:pr.html_url,last_error:"Automatic merge was blocked: "+String(error.message).slice(0,500)});
+   await gh("/repos/"+owner+"/"+name+"/issues",{method:"POST",body:JSON.stringify({title:"[AI Team Alert] Manual merge needed",body:"@Lidar4\n\nThe AI team completed task "+task.id+" and passed its local checks/reviewer, but GitHub did not allow automatic merge. Please inspect: "+pr.html_url+"\n\nNo deployment was performed."})});
+   console.log("PR ready; GitHub blocked automatic merge: "+pr.html_url);
+  }
  }else{console.log("Saved step "+step+"; next checkpoint: "+proposal.nextStep);}
 }
 async function main(){
