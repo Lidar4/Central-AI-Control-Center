@@ -1,6 +1,13 @@
 name: AI Development Team
 
 on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - "developer-ai/**"
+      - "software/**"
+      - "project/**"
+      - ".github/workflows/ai-developer.yml"
   pull_request:
     paths:
       - "developer-ai/**"
