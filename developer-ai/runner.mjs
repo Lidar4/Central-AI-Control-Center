@@ -23,8 +23,10 @@ const gh=(path,options={})=>request(api+path,options,{Accept:"application/vnd.gi
 const db=(path,options={})=>request(supabaseUrl+"/rest/v1/"+path,options,{apikey:supabaseKey,Authorization:"Bearer "+supabaseKey,Prefer:"return=representation"});
 async function createTask(prompt){
  const now=new Date().toISOString(),id=randomUUID();
- const rows=await db(table,{method:"POST",body:JSON.stringify({id,prompt,status:"queued",created_at:now,updated_at:now,step:0,completed_steps:[],checkpoint:"Inspect the software folder and product brief before planning.",error_history:{},quota_waits:0})});
- return rows[0];
+ try{
+  const rows=await db(table,{method:"POST",body:JSON.stringify({id,prompt,status:"queued",created_at:now,updated_at:now,step:0,completed_steps:[],checkpoint:"Inspect the software folder and product brief before planning.",error_history:{},quota_waits:0})});
+  return rows[0];
+ }catch(error){if(error.status===404)throw new Error("Supabase task table is missing. Apply developer-ai/migrations/202612160001_create_ai_development_tasks.sql in Supabase SQL Editor, then retry.");throw error;}
 }
 async function updateTask(task,patch){
  const rows=await db(table+"?id=eq."+encodeURIComponent(task.id),{method:"PATCH",body:JSON.stringify({...patch,updated_at:new Date().toISOString()})});
@@ -160,7 +162,13 @@ async function main(){
  if(task.status==="blocked"||task.status==="awaiting_review"||task.status==="completed")return;
  if(task.retry_at&&Date.parse(task.retry_at)>Date.now()){console.log("Task is not due for retry.");return;}
  try{await processTask(task);}catch(error){
-  const message=error instanceof Error?error.message:String(error),next=nextErrorAttempt(task.error_history,error);
+  const message=error instanceof Error?error.message:String(error);
+  if(isQuotaOrRateLimitError(error)){
+   const delay=retryDelayMs(error,task.quota_waits||0,error.retryAfter),retryAt=new Date(Date.now()+delay).toISOString();
+   await updateTask(task,{status:"paused_quota",retry_at:retryAt,quota_waits:(task.quota_waits||0)+1,last_error:message.slice(0,1500)});
+   console.log("Provider quota pause saved until "+retryAt);return;
+  }
+  const next=nextErrorAttempt(task.error_history,error);
   const updated=await updateTask(task,{error_history:next.history,last_error:message.slice(0,1500),last_error_fingerprint:next.fingerprint,status:next.exhausted?"blocked":"running"});
   if(next.exhausted){await notifyBlocked(updated);console.error("Task stopped after repeated execution error.");return;}
   console.error("Task execution failed; bounded retry history saved: "+message);
