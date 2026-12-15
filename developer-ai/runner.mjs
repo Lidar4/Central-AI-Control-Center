@@ -97,7 +97,7 @@ async function processTask(task){
   ].join("\n\n");
   const plan=parsePlan(await askGemini(planningPrompt));
   if(plan.needsOwnerInput||!plan.steps.length){
-   const blocked=await updateTask(task,{status:"blocked",last_error:"Planner needs owner input: "+(plan.question||"The task has no actionable steps."),checkpoint:"Planning stopped before any product files were changed."});
+   const blocked=await updateTask(task,{status:"blocked",last_error:"Planner needs owner input: "+(plan.question||"The task has no actionable steps."),last_error_fingerprint:null,checkpoint:"Planning stopped before any product files were changed."});
    await notifyBlocked(blocked);console.log("Planner paused task for missing owner requirements.");return;
   }
   task=await updateTask(task,{plan,checkpoint:"Plan: "+plan.summary+"\nNext: "+plan.steps[0].title+" — "+plan.steps[0].description,status:"running"});
@@ -167,9 +167,9 @@ async function processTask(task){
    await updateTask(nextState,{status:"running",error_history:rejected.history,last_error:"Reviewer findings: "+findings.join("; "),last_error_fingerprint:rejected.fingerprint,checkpoint:"Revise the current implementation to address these reviewer findings: "+findings.join("; ")});
    console.log("Reviewer requested a correction; task checkpoint saved.");return;
   }
-  const pr=await gh("/repos/"+owner+"/"+name+"/pulls",{method:"POST",body:JSON.stringify({title:"AI software task: "+proposal.summary.slice(0,180),head:branch,base:baseBranch,body:"Completed owner-requested development task.\\n\\n"+proposal.summary+"\\n\\nTask ID: "+task.id+"\\n\\nThe worker ran its bounded local checks and final AI review. Human owner review and merge are required. No public deployment is performed."})});
+  const pr=await gh("/repos/"+owner+"/"+name+"/pulls",{method:"POST",body:JSON.stringify({title:"AI software task: "+proposal.summary.slice(0,180),head:branch,base:baseBranch,body:"Completed owner-requested development task.\n\n"+proposal.summary+"\n\nTask ID: "+task.id+"\n\nThe worker ran its bounded local checks and final AI review. Human owner review and merge are required. No public deployment is performed."})});
   await updateTask(nextState,{status:"awaiting_review",pr_url:pr.html_url,last_error:null,last_error_fingerprint:null});
-  await gh("/repos/"+owner+"/"+name+"/issues",{method:"POST",body:JSON.stringify({title:"[AI Team Alert] Review required for completed task",body:"@Lidar4\\n\\nThe AI team completed task "+task.id+" and passed its local checks and final AI review. Human review is required before merging: "+pr.html_url+"\\n\\nNo automatic merge or public deployment was performed."})});
+  await gh("/repos/"+owner+"/"+name+"/issues",{method:"POST",body:JSON.stringify({title:"[AI Team Alert] Review required for completed task",body:"@Lidar4\n\nThe AI team completed task "+task.id+" and passed its local checks and final AI review. Human review is required before merging: "+pr.html_url+"\n\nNo automatic merge or public deployment was performed."})});
   console.log("PR ready for human review: "+pr.html_url);
  }else{console.log("Saved step "+step+"; next checkpoint: "+proposal.nextStep);}
 }
