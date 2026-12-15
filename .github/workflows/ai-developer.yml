@@ -52,7 +52,7 @@ jobs:
           grep -q 'id="app"' software/index.html
 
   development-cycle:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
     needs: validate-team
     runs-on: ubuntu-latest
     timeout-minutes: 10
