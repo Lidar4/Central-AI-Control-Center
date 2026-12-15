@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 export const MAX_SAME_ERROR_ATTEMPTS=3;
-export const DEFAULT_QUOTA_RETRY_MS=6*60*60*1000;
-export const MAX_QUOTA_RETRY_MS=24*60*60*1000;
+export const DEFAULT_QUOTA_RETRY_MS=15*60*1000;
+export const MAX_QUOTA_RETRY_MS=6*60*60*1000;
 export function normalizeError(error){const s=error instanceof Error?error.message:String(error);return s.replace(/https?:\/\/\S+/g,"[url]").replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi,"[id]").replace(/\b\d{2,}\b/g,"[n]").replace(/\s+/g," ").trim().toLowerCase().slice(0,1000);}
 export function errorFingerprint(error){return createHash("sha256").update(normalizeError(error)).digest("hex").slice(0,16);}
 export function isQuotaOrRateLimitError(error){return /\b429\b|resource[_ ]exhausted|quota|rate.?limit|too many requests|billing limit/i.test(error instanceof Error?error.message:String(error));}
