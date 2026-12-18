@@ -142,6 +142,7 @@
     .task-text {
       font-size: 1rem;
       word-break: break-word;
+      flex: 1;
     }
     .task-text.completed {
       text-decoration: line-through;
@@ -157,19 +158,25 @@
       color: var(--text-muted);
       cursor: pointer;
       padding: 0.5rem;
-      font-size: 1rem;
+      font-size: 0.9rem;
+      border-radius: 6px;
     }
     .icon-btn:hover {
       color: var(--danger);
+      background: rgba(239, 68, 68, 0.1);
+    }
+    .icon-btn.edit-btn:hover {
+      color: var(--primary);
+      background: rgba(37, 99, 235, 0.1);
     }
     .empty-state {
       text-align: center;
       padding: 3rem 1rem;
       color: var(--text-muted);
+      display: none;
     }
-    .empty-state p {
-      margin: 0.5rem 0 0 0;
-      font-size: 0.95rem;
+    .empty-state.visible {
+      display: block;
     }
   </style>
 </head>
@@ -183,7 +190,7 @@
     <section class="card">
       <form id="task-form" class="form-group">
         <input type="text" id="task-input" placeholder="What needs to be done?" required autocomplete="off">
-        <button type="submit">Add</button>
+        <button type="submit" id="submit-btn">Add</button>
       </form>
     </section>
 
@@ -203,5 +210,174 @@
       </div>
     </section>
   </main>
+
+  <script>
+    (function() {
+      const STORAGE_KEY = 'taskmaster_tasks_v1';
+      let tasks = [];
+      let currentFilter = 'all';
+      let editingId = null;
+
+      const form = document.getElementById('task-form');
+      const input = document.getElementById('task-input');
+      const submitBtn = document.getElementById('submit-btn');
+      const taskList = document.getElementById('task-list');
+      const emptyState = document.getElementById('empty-state');
+      const filterBtns = document.querySelectorAll('.filter-btn');
+
+      function loadTasks() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            tasks = JSON.parse(saved);
+          }
+        } catch (e) {
+          tasks = [];
+        }
+      }
+
+      function saveTasks() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch (e) {
+          console.error('Failed to save tasks', e);
+        }
+      }
+
+      function render() {
+        taskList.innerHTML = '';
+
+        const filtered = tasks.filter(task => {
+          if (currentFilter === 'active') return !task.completed;
+          if (currentFilter === 'completed') return task.completed;
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          emptyState.classList.add('visible');
+        } else {
+          emptyState.classList.remove('visible');
+        }
+
+        filtered.forEach(task => {
+          const li = document.createElement('li');
+          li.className = 'task-item';
+
+          const leftDiv = document.createElement('div');
+          leftDiv.className = 'task-left';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.className = 'task-checkbox';
+          checkbox.checked = task.completed;
+          checkbox.addEventListener('change', () => toggleTask(task.id));
+
+          const span = document.createElement('span');
+          span.className = 'task-text' + (task.completed ? ' completed' : '');
+          span.textContent = task.text;
+
+          leftDiv.appendChild(checkbox);
+          leftDiv.appendChild(span);
+
+          const actionsDiv = document.createElement('div');
+          actionsDiv.className = 'task-actions';
+
+          const editBtn = document.createElement('button');
+          editBtn.className = 'icon-btn edit-btn';
+          editBtn.textContent = 'Edit';
+          editBtn.setAttribute('aria-label', 'Edit task');
+          editBtn.addEventListener('click', () => startEditTask(task.id));
+
+          const deleteBtn = document.createElement('button');
+          deleteBtn.className = 'icon-btn';
+          deleteBtn.textContent = 'Delete';
+          deleteBtn.setAttribute('aria-label', 'Delete task');
+          deleteBtn.addEventListener('click', () => deleteTask(task.id));
+
+          actionsDiv.appendChild(editBtn);
+          actionsDiv.appendChild(deleteBtn);
+
+          li.appendChild(leftDiv);
+          li.appendChild(actionsDiv);
+
+          taskList.appendChild(li);
+        });
+      }
+
+      function addTask(text) {
+        const newTask = {
+          id: Date.now().toString(),
+          text: text.trim(),
+          completed: false,
+          createdAt: Date.now()
+        };
+        tasks.unshift(newTask);
+        saveTasks();
+        render();
+      }
+
+      function updateTask(id, text) {
+        tasks = tasks.map(t => t.id === id ? { ...t, text: text.trim() } : t);
+        saveTasks();
+        render();
+      }
+
+      function toggleTask(id) {
+        tasks = tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t);
+        saveTasks();
+        render();
+      }
+
+      function deleteTask(id) {
+        if (editingId === id) {
+          cancelEdit();
+        }
+        tasks = tasks.filter(t => t.id !== id);
+        saveTasks();
+        render();
+      }
+
+      function startEditTask(id) {
+        const task = tasks.find(t => t.id === id);
+        if (!task) return;
+        editingId = id;
+        input.value = task.text;
+        submitBtn.textContent = 'Save';
+        input.focus();
+      }
+
+      function cancelEdit() {
+        editingId = null;
+        input.value = '';
+        submitBtn.textContent = 'Add';
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+
+        if (editingId !== null) {
+          updateTask(editingId, text);
+          cancelEdit();
+        } else {
+          addTask(text);
+          input.value = '';
+        }
+      });
+
+      filterBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          filterBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentFilter = btn.getAttribute('data-filter');
+          render();
+        });
+      });
+
+      loadTasks();
+      render();
+    })();
+  </script>
 </body>
 </html>
